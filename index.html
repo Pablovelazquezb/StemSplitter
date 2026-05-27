@@ -1,0 +1,2577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StemSplitter - AI Source Separation</title>
+  
+  <!-- Inter Font from Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- CDN Dependencies -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Wavesurfer.js -->
+  <script src="https://unpkg.com/wavesurfer.js@7/dist/wavesurfer.min.js"></script>
+  
+  <!-- JSZip -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            darkBg: '#0A0A0F',
+            cardBg: 'rgba(255, 255, 255, 0.03)',
+            cardBorder: 'rgba(255, 255, 255, 0.07)',
+            accentVocal: '#8B5CF6',
+            accentDrum: '#EF4444',
+            accentBass: '#F59E0B',
+            accentOther: '#10B981',
+            accentGuitar: '#3B82F6',
+            accentPiano: '#EC4899',
+          },
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Styling utilities & animations */
+    body {
+      background-color: #0A0A0F;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+      margin: 0;
+    }
+    
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.01);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Pulsing drag area */
+    @keyframes pulse-dash {
+      0% { border-color: rgba(139, 92, 246, 0.3); box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.1); }
+      50% { border-color: rgba(139, 92, 246, 0.8); box-shadow: 0 0 20px 0 rgba(139, 92, 246, 0.2); }
+      100% { border-color: rgba(139, 92, 246, 0.3); box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.1); }
+    }
+    .drag-pulse {
+      animation: pulse-dash 2s infinite ease-in-out;
+    }
+
+    /* Staggered card animation */
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px) scale(0.98);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .animate-card-in {
+      animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Equalizer animation */
+    @keyframes eq-pulse {
+      0%, 100% { height: 4px; }
+      50% { height: 16px; }
+    }
+    .eq-bar {
+      animation: eq-pulse 0.8s ease-in-out infinite;
+    }
+    .eq-bar:nth-child(2) { animation-delay: 0.15s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.3s; }
+    .eq-bar:nth-child(4) { animation-delay: 0.45s; }
+
+    /* Canvas overlay */
+    #bg-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    /* Premium range input (slider) styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]:focus {
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      background: rgba(255, 255, 255, 0.08);
+      height: 6px;
+      border-radius: 9999px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -5px; /* Centers thumb on the track */
+      background-color: #8B5CF6; /* Violet-500 */
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      box-shadow: 0 0 10px rgba(139, 92, 246, 0.5);
+      transition: transform 0.1s ease, background-color 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+      background-color: #A78BFA; /* Violet-400 */
+    }
+    /* Firefox */
+    input[type="range"]::-moz-range-track {
+      background: rgba(255, 255, 255, 0.08);
+      height: 6px;
+      border-radius: 9999px;
+    }
+    input[type="range"]::-moz-range-thumb {
+      background-color: #8B5CF6;
+      height: 16px;
+      width: 16px;
+      border: none;
+      border-radius: 50%;
+      box-shadow: 0 0 10px rgba(139, 92, 246, 0.5);
+      transition: transform 0.1s ease, background-color 0.1s ease;
+    }
+    input[type="range"]::-moz-range-thumb:hover {
+      transform: scale(1.2);
+      background-color: #A78BFA;
+    }
+
+    /* Indeterminate Shimmer Loader & Pulse animations */
+    @keyframes shimmer {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+    .shimmer-bar {
+      position: relative;
+      overflow: hidden;
+    }
+    .shimmer-bar::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      background: linear-gradient(90deg, transparent, rgba(139, 92, 246, 0.4), transparent);
+      animation: shimmer 1.5s infinite;
+    }
+
+    @keyframes pulse-once {
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0px rgba(139, 92, 246, 0)); }
+      50% { transform: scale(1.08); filter: drop-shadow(0 0 10px rgba(139, 92, 246, 0.5)); }
+    }
+    .pulse-once {
+      animation: pulse-once 1.2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="text-gray-100 min-h-screen relative">
+  <canvas id="bg-canvas"></canvas>
+  <div id="root"></div>
+
+  <!-- React code with Babel transpiler -->
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // Detect API Host
+    const API = window.location.origin.includes('8000') ? window.location.origin : 'http://localhost:8000';
+
+    // Model details & metadata
+    const MODELS = [
+      { id: 'htdemucs', name: 'HTDemucs (Standard)', desc: 'Fast, great quality. Splits into 4 stems: Vocals, Drums, Bass, Other.' },
+      { id: 'htdemucs_ft', name: 'HTDemucs Fine-Tuned', desc: 'Best quality, but takes slightly longer to run. Splits into 4 stems.' },
+      { id: 'htdemucs_6s', name: 'HTDemucs 6 Stems', desc: 'Isolates 6 stems: Vocals, Drums, Bass, Other, plus Guitar & Piano.' },
+    ];
+
+    const STEM_CONFIGS = {
+      vocals: { label: 'Vocals', icon: '🎤', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)' },
+      drums: { label: 'Drums', icon: '🥁', color: '#EF4444', bg: 'rgba(239, 68, 68, 0.15)' },
+      bass: { label: 'Bass', icon: '🎸', color: '#F59E0B', bg: 'rgba(245, 158, 11, 0.15)' },
+      other: { label: 'Other', icon: '📻', color: '#10B981', bg: 'rgba(16, 185, 129, 0.15)' },
+      guitar: { label: 'Guitar', icon: '🎸', color: '#3B82F6', bg: 'rgba(59, 130, 246, 0.15)' },
+      piano: { label: 'Piano', icon: '🎹', color: '#EC4899', bg: 'rgba(236, 72, 153, 0.15)' }
+    };
+
+    // -------------------------------------------------------------------------
+    // Toast Notification System
+    // -------------------------------------------------------------------------
+    function ToastContainer({ toasts, removeToast }) {
+      return (
+        <div className="fixed top-6 right-6 z-50 flex flex-col gap-3 max-w-sm w-full">
+          {toasts.map(toast => (
+            <div
+              key={toast.id}
+              onClick={() => removeToast(toast.id)}
+              className={`p-4 rounded-xl border backdrop-blur-xl shadow-2xl flex gap-3 items-start cursor-pointer transition-all duration-300 transform translate-y-0 scale-100 hover:scale-[1.02] ${
+                toast.type === 'error'
+                  ? 'bg-red-950/40 border-red-500/30 text-red-200'
+                  : toast.type === 'success'
+                  ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
+                  : 'bg-zinc-900/80 border-zinc-700/30 text-zinc-200'
+              }`}
+            >
+              <div className="text-xl">
+                {toast.type === 'error' ? '⚠️' : toast.type === 'success' ? '✅' : 'ℹ️'}
+              </div>
+              <div className="flex-1">
+                <p className="text-sm font-medium">{toast.message}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Main App Component
+    // -------------------------------------------------------------------------
+    function App() {
+      // Views: 'upload' | 'processing' | 'results'
+      const [view, setView] = useState('upload');
+      const [toasts, setToasts] = useState([]);
+      const [isDragging, setIsDragging] = useState(false);
+
+      // File states
+      const [selectedFile, setSelectedFile] = useState(null);
+      const [fileDuration, setFileDuration] = useState(0);
+
+      // Model & Selection states
+      const [selectedModel, setSelectedModel] = useState('htdemucs');
+      const [selectedStems, setSelectedStems] = useState(['vocals', 'drums', 'bass', 'other']);
+
+      // Job tracking states
+      const [jobId, setJobId] = useState(null);
+      const [progress, setProgress] = useState(0);
+      const [statusMessage, setStatusMessage] = useState('Queued...');
+      
+      // Player mixer states
+      const [audioStems, setAudioStems] = useState({}); // { name: { url, wavesurfer, volume, muted, solo } }
+      const [globalPlaying, setGlobalPlaying] = useState(false);
+
+      // Keep globalPlaying in sync for background canvas particle speed
+      useEffect(() => {
+        const anyPlaying = masterPlaying || Object.values(audioStems).some(s => s.individualPlaying);
+        setGlobalPlaying(anyPlaying);
+      }, [masterPlaying, audioStems]);
+      const [currentTime, setCurrentTime] = useState(0);
+      const [totalDuration, setTotalDuration] = useState(0);
+      const [zipping, setZipping] = useState(false);
+
+      // Web Audio API States
+      const [masterPlaying, setMasterPlaying] = useState(false);
+      const [masterOffset, setMasterOffset] = useState(0);
+      const [masterStartedAt, setMasterStartedAt] = useState(0);
+      const [masterVolume, setMasterVolume] = useState(0.8);
+
+      // Web Audio API Refs
+      const audioCtxRef = useRef(null);
+      const masterGainRef = useRef(null);
+      const stemsAudioRef = useRef({}); // { [name]: { audioBuffer, gainNode, sourceNode, url } }
+
+      // Refs to prevent closure staleness in fast loops
+      const masterOffsetRef = useRef(0);
+      const masterPlayingRef = useRef(false);
+      const masterStartedAtRef = useRef(0);
+
+      // Update refs when states change
+      const updateMasterOffset = (val) => {
+        setMasterOffset(val);
+        masterOffsetRef.current = val;
+      };
+
+      const updateMasterPlaying = (val) => {
+        setMasterPlaying(val);
+        masterPlayingRef.current = val;
+      };
+
+      const initAudioContext = () => {
+        if (!audioCtxRef.current) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtxRef.current = new AudioContextClass();
+          masterGainRef.current = audioCtxRef.current.createGain();
+          masterGainRef.current.gain.value = masterVolume;
+          masterGainRef.current.connect(audioCtxRef.current.destination);
+        }
+      };
+
+      const ensureAudioContextRunning = async () => {
+        initAudioContext();
+        if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+          await audioCtxRef.current.resume();
+        }
+      };
+
+      // URL States
+      const [activeTab, setActiveTab] = useState('upload');
+      const [urlInput, setUrlInput] = useState('');
+      const [urlError, setUrlError] = useState('');
+      const [isUrlValid, setIsUrlValid] = useState(false);
+      const [urlTrackInfo, setUrlTrackInfo] = useState(null);
+      const [urlLoadingMessage, setUrlLoadingMessage] = useState('Connecting...');
+
+      // URL Downloader States
+      const [backendOnline, setBackendOnline] = useState(true);
+      const [downloadJobId, setDownloadJobId] = useState(null);
+      const [downloadStatus, setDownloadStatus] = useState('downloading'); // 'downloading' | 'converting' | 'done' | 'error'
+      const [downloadProgress, setDownloadProgress] = useState(0);
+      const [downloadMessage, setDownloadMessage] = useState('Initializing download...');
+      const [downloadError, setDownloadError] = useState(null);
+      const [preflightError, setPreflightError] = useState(null);
+      const [downloadedStr, setDownloadedStr] = useState('...');
+      const [totalStr, setTotalStr] = useState('...');
+      const [speedStr, setSpeedStr] = useState('...');
+      const [etaStr, setEtaStr] = useState('...');
+      const [preflightLoading, setPreflightLoading] = useState(false);
+      const [processingStartedAt, setProcessingStartedAt] = useState(null);
+      const [isStale, setIsStale] = useState(false);
+
+      const cleanPlaylistParams = (url) => {
+        if (!url) return { cleaned: '', wasCleaned: false };
+        try {
+          const trimmed = url.trim();
+          if (trimmed.includes('youtube.com') || trimmed.includes('youtu.be')) {
+            if (trimmed.includes('list=')) {
+              const urlObj = new URL(trimmed.startsWith('http') ? trimmed : `https://${trimmed}`);
+              if (urlObj.searchParams.has('v') && urlObj.searchParams.has('list')) {
+                const videoId = urlObj.searchParams.get('v');
+                urlObj.search = `?v=${videoId}`;
+                return { cleaned: urlObj.toString(), wasCleaned: true };
+              }
+            }
+          }
+          return { cleaned: trimmed, wasCleaned: false };
+        } catch (e) {
+          return { cleaned: url, wasCleaned: false };
+        }
+      };
+
+      const validateUrl = (url) => {
+        const trimmed = url ? url.trim() : '';
+        if (!trimmed) return { isValid: false, error: '' };
+        
+        // Regex validations matching the backend
+        const YT_PATTERN = /(youtube\.com\/(watch\?v=|shorts\/)|youtu\.be\/)[\w-]+/i;
+        const SC_PATTERN = /soundcloud\.com\/[\w-]+\/[\w-]+/i;
+        
+        const isYT = YT_PATTERN.test(trimmed);
+        const isSC = SC_PATTERN.test(trimmed);
+        
+        if (isYT || isSC) {
+          return { isValid: true, error: '' };
+        }
+        return { isValid: false, error: 'Only YouTube and SoundCloud links supported' };
+      };
+
+      const handleUrlChange = (e) => {
+        let val = e.target.value;
+        const cleanResult = cleanPlaylistParams(val);
+        if (cleanResult.wasCleaned) {
+          val = cleanResult.cleaned;
+          triggerToast('Playlist params removed — downloading single track', 'info');
+        }
+        setUrlInput(val);
+        setPreflightError(null); // Clear preflight error on type
+        const trimmed = val.trim();
+        if (!trimmed) {
+          setUrlError('');
+          setIsUrlValid(false);
+          return;
+        }
+        const validation = validateUrl(trimmed);
+        setUrlError(validation.error);
+        setIsUrlValid(validation.isValid);
+      };
+
+      const handleUrlBlur = () => {
+        if (!urlInput) return;
+        const validation = validateUrl(urlInput.trim());
+        setUrlError(validation.error);
+        setIsUrlValid(validation.isValid);
+      };
+
+      const handleUrlSubmit = async (e) => {
+        if (e) e.preventDefault();
+        const trimmedUrl = urlInput.trim();
+        if (!isUrlValid || !trimmedUrl) return;
+
+        setPreflightError(null);
+        setPreflightLoading(true);
+
+        try {
+          const res = await fetch(`${API}/download-url`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: trimmedUrl }),
+          });
+
+          if (res.status === 400 || res.status === 422) {
+            setPreflightLoading(false);
+            const data = await res.json();
+            const reason = data.error_reason || 'unknown';
+            const isHardError = ['deleted', 'private'].includes(reason);
+            
+            setPreflightError({
+              error_reason: reason,
+              title: data.title,
+              uploader: data.uploader,
+              raw_error: data.raw_error,
+              user_message: data.user_message,
+              isHardError: isHardError
+            });
+            return;
+          }
+
+          if (!res.ok) {
+            setPreflightLoading(false);
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.detail || 'Download failed');
+          }
+
+          const data = await res.json();
+          setPreflightLoading(false);
+          
+          setDownloadedStr('...');
+          setTotalStr('...');
+          setSpeedStr('...');
+          setEtaStr('...');
+          
+          setView('url_downloading');
+          setDownloadStatus('processing');
+          setDownloadProgress(0);
+          setDownloadMessage('Resolving audio stream...');
+          setDownloadError(null);
+          setDownloadJobId(data.job_id);
+          setProcessingStartedAt(Date.now());
+          setIsStale(false);
+        } catch (err) {
+          setPreflightLoading(false);
+          console.error(err);
+          setPreflightError({
+            error_reason: 'unknown',
+            title: null,
+            uploader: null,
+            raw_error: err.message || 'Lost connection to backend.',
+            user_message: 'Could not connect to the backend server. Is it still running on port 8000?',
+            isHardError: true
+          });
+        }
+      };
+
+      const handleCancelDownload = () => {
+        if (downloadJobId) {
+          fetch(`${API}/download-job/${downloadJobId}`, { method: 'DELETE' }).catch(err => console.error(err));
+        }
+        setView('upload');
+        setActiveTab('url');
+        setDownloadJobId(null);
+        setDownloadError(null);
+        setProcessingStartedAt(null);
+        setIsStale(false);
+      };
+
+      const handleSeparateDownloadedTrack = async () => {
+        if (!urlTrackInfo) return;
+
+        try {
+          setDownloadJobId(null);
+          setView('url_downloading');
+          setDownloadStatus('transferring');
+          setDownloadMessage('Loading audio into separator...');
+          setDownloadProgress(50);
+
+          const res = await fetch(`${API}/audio/${urlTrackInfo.job_id}`);
+          if (!res.ok) {
+            throw new Error('Failed to retrieve audio file from backend.');
+          }
+          const blob = await res.blob();
+          const file = new File([blob], `${urlTrackInfo.title}.wav`, { type: 'audio/wav' });
+
+          setSelectedFile(file);
+          setFileDuration(urlTrackInfo.duration_sec);
+          setView('upload');
+          setActiveTab('upload');
+
+          fetch(`${API}/audio/${urlTrackInfo.job_id}`, { method: 'DELETE' }).catch(err => console.error(err));
+          triggerToast('Track loaded! Choose model and click Separate Stems.', 'success');
+        } catch (err) {
+          console.error(err);
+          triggerToast(err.message || 'Failed to load audio for stem separation.');
+          setView('url_results');
+        }
+      };
+
+      const updateDownloadProgress = (newVal) => {
+        setDownloadProgress(prev => Math.max(prev, newVal));
+      };
+
+      // Backend health check loop
+      useEffect(() => {
+        const checkHealth = async () => {
+          try {
+            const res = await fetch(`${API}/health`);
+            if (res.ok) {
+              setBackendOnline(true);
+            } else {
+              setBackendOnline(false);
+            }
+          } catch (err) {
+            setBackendOnline(false);
+          }
+        };
+        checkHealth();
+        const interval = setInterval(checkHealth, 10000);
+        return () => clearInterval(interval);
+      }, []);
+
+      // URL download status polling loop
+      useEffect(() => {
+        if (!downloadJobId || view !== 'url_downloading') return;
+
+        let pollCount = 0;
+        const maxPolls = 150; 
+        let isCancelled = false;
+        let timer = null;
+        
+        let prevStatus = null;
+        let prevProgress = null;
+        let sameCount = 0;
+
+        const pollStatus = async () => {
+          if (isCancelled) return;
+          pollCount += 1;
+
+          if (pollCount > maxPolls) {
+            setDownloadStatus('error');
+            setDownloadError('Download timed out: The operation took too long. Check server terminal for details.');
+            setDownloadMessage('Download timed out');
+            return;
+          }
+
+          try {
+            const res = await fetch(`${API}/download-status/${downloadJobId}`);
+            if (!res.ok) {
+              const errorData = await res.json().catch(() => ({}));
+              throw new Error(errorData.detail || `Server returned status code ${res.status}`);
+            }
+
+            const data = await res.json();
+            if (isCancelled) return;
+
+            if (data.status === prevStatus && data.progress === prevProgress) {
+              sameCount += 1;
+              if (sameCount >= 3) {
+                setIsStale(true);
+              }
+            } else {
+              sameCount = 0;
+              setIsStale(false);
+            }
+            prevStatus = data.status;
+            prevProgress = data.progress;
+
+            setDownloadStatus(data.status);
+            setDownloadMessage(data.message);
+            updateDownloadProgress(data.progress);
+            setDownloadedStr(data.downloaded_str || '...');
+            setTotalStr(data.total_str || '...');
+            setSpeedStr(data.speed_str || '...');
+            setEtaStr(data.eta_str || '...');
+
+            if (data.status === 'processing') {
+              setProcessingStartedAt(prev => prev || Date.now());
+            } else {
+              setProcessingStartedAt(null);
+            }
+
+            if (data.status === 'done') {
+              let platform = 'youtube';
+              if (urlInput.toLowerCase().includes('soundcloud.com')) {
+                platform = 'soundcloud';
+              }
+              
+              setUrlTrackInfo({
+                job_id: downloadJobId,
+                title: data.track_info.title,
+                artist: data.track_info.artist,
+                duration_sec: data.track_info.duration_sec || data.track_info.duration,
+                thumbnail: data.track_info.thumbnail,
+                download_url: `/audio/${downloadJobId}`,
+                platform: platform
+              });
+              
+              updateDownloadProgress(100);
+              setTimeout(() => {
+                if (!isCancelled) {
+                  setView('url_results');
+                }
+              }, 600);
+            } else if (data.status === 'error') {
+              setDownloadError(data.error || 'Unknown download error occurred.');
+            } else {
+              let interval = 1000;
+              if (data.status === 'processing') interval = 800;
+              else if (data.status === 'converting') interval = 2000;
+              
+              timer = setTimeout(pollStatus, interval);
+            }
+          } catch (err) {
+            if (isCancelled) return;
+            console.error("Polling error:", err);
+            setDownloadStatus('error');
+            setDownloadError(err.message || 'Lost connection to backend. Is it still running on port 8000?');
+            setDownloadMessage('Connection lost');
+          }
+        };
+
+        timer = setTimeout(pollStatus, 800);
+
+        return () => {
+          isCancelled = true;
+          if (timer) clearTimeout(timer);
+        };
+      }, [downloadJobId, view, urlInput]);
+
+      // Refs
+      const wavesurfersRef = useRef({});
+      const canvasRef = useRef(null);
+
+      // Add Toast helper
+      const triggerToast = (message, type = 'error') => {
+        const id = Date.now();
+        setToasts(prev => [...prev, { id, message, type }]);
+        setTimeout(() => {
+          setToasts(prev => prev.filter(t => t.id !== id));
+        }, 4000);
+      };
+
+      const removeToast = (id) => {
+        setToasts(prev => prev.filter(t => t.id !== id));
+      };
+
+      // Auto-adjust selected stems when model changes
+      useEffect(() => {
+        if (selectedModel !== 'htdemucs_6s') {
+          // Remove guitar & piano from selections if standard 4-stem model is selected
+          setSelectedStems(prev => prev.filter(s => s !== 'guitar' && s !== 'piano'));
+        }
+      }, [selectedModel]);
+
+      // -------------------------------------------------------------------------
+      // Ambient Background Particles
+      // -------------------------------------------------------------------------
+      useEffect(() => {
+        const canvas = document.getElementById('bg-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        let animationFrameId;
+
+        const resizeCanvas = () => {
+          canvas.width = window.innerWidth;
+          canvas.height = window.innerHeight;
+        };
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        const particles = [];
+        const particleCount = 60;
+
+        for (let i = 0; i < particleCount; i++) {
+          particles.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            radius: Math.random() * 2 + 0.5,
+            speedX: (Math.random() - 0.5) * 0.3,
+            speedY: (Math.random() - 0.5) * 0.3,
+            alpha: Math.random() * 0.5 + 0.1
+          });
+        }
+
+        const render = () => {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          
+          // Background Gradient base
+          ctx.fillStyle = '#0A0A0F';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Render subtle connection lines
+          ctx.strokeStyle = 'rgba(139, 92, 246, 0.02)';
+          ctx.lineWidth = 1;
+          for (let i = 0; i < particles.length; i++) {
+            for (let j = i + 1; j < particles.length; j++) {
+              const dist = Math.hypot(particles[i].x - particles[j].x, particles[i].y - particles[j].y);
+              if (dist < 120) {
+                ctx.beginPath();
+                ctx.moveTo(particles[i].x, particles[i].y);
+                ctx.lineTo(particles[j].x, particles[j].y);
+                ctx.stroke();
+              }
+            }
+          }
+
+          // Render particles
+          particles.forEach(p => {
+            ctx.fillStyle = `rgba(139, 92, 246, ${p.alpha})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius * (globalPlaying ? 1.5 : 1), 0, Math.PI * 2);
+            ctx.fill();
+
+            // Adjust speed dynamically based on playback
+            const speedMultiplier = globalPlaying ? 3 : 1;
+            p.x += p.speedX * speedMultiplier;
+            p.y += p.speedY * speedMultiplier;
+
+            if (p.x < 0) p.x = canvas.width;
+            if (p.x > canvas.width) p.x = 0;
+            if (p.y < 0) p.y = canvas.height;
+            if (p.y > canvas.height) p.y = 0;
+          });
+
+          animationFrameId = requestAnimationFrame(render);
+        };
+        render();
+
+        return () => {
+          window.removeEventListener('resize', resizeCanvas);
+          cancelAnimationFrame(animationFrameId);
+        };
+      }, [globalPlaying]);
+
+      // -------------------------------------------------------------------------
+      // Cycling Status Messages for Processing View
+      // -------------------------------------------------------------------------
+      const [cyclingMessage, setCyclingMessage] = useState('Initializing separation...');
+      useEffect(() => {
+        if (view !== 'processing') return;
+        const messages = [
+          'Analyzing frequency spectrum...',
+          'Loading neural network weights...',
+          'Detecting vocals and harmonics...',
+          'Isolating percussion transients...',
+          'Extracting bass sub-frequencies...',
+          'Splitting secondary guitars and pianos...',
+          'Writing high-fidelity wave channels...',
+          'Encoding stems to stereo format...'
+        ];
+        let index = 0;
+        const interval = setInterval(() => {
+          index = (index + 1) % messages.length;
+          setCyclingMessage(messages[index]);
+        }, 3000);
+
+        return () => clearInterval(interval);
+      }, [view]);
+
+      // -------------------------------------------------------------------------
+      // Poll Job Status
+      // -------------------------------------------------------------------------
+      useEffect(() => {
+        if (!jobId || view !== 'processing') return;
+
+        const interval = setInterval(async () => {
+          try {
+            const res = await fetch(`${API}/status/${jobId}`);
+            if (!res.ok) {
+              throw new Error('Could not fetch status');
+            }
+            const data = await res.json();
+            setProgress(data.progress);
+            setStatusMessage(data.message);
+
+            if (data.status === 'done') {
+              clearInterval(interval);
+              initWavesurfers(jobId, data.stems);
+            } else if (data.status === 'error') {
+              clearInterval(interval);
+              triggerToast(data.message || 'Separation failed on the server.');
+              setView('upload');
+            }
+          } catch (err) {
+            console.error(err);
+            // Don't throw immediately, backend could be momentarily restarting or lagging
+          }
+        }, 1500);
+
+        return () => clearInterval(interval);
+      }, [jobId, view]);
+
+      // -------------------------------------------------------------------------
+      // Drag & Drop Handlers
+      // -------------------------------------------------------------------------
+      const handleDragOver = (e) => {
+        e.preventDefault();
+        setIsDragging(true);
+      };
+
+      const handleDragLeave = () => {
+        setIsDragging(false);
+      };
+
+      const handleDrop = (e) => {
+        e.preventDefault();
+        setIsDragging(false);
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          processFile(e.dataTransfer.files[0]);
+        }
+      };
+
+      const handleFileChange = (e) => {
+        if (e.target.files && e.target.files[0]) {
+          processFile(e.target.files[0]);
+        }
+      };
+
+      const processFile = (file) => {
+        // Ensure file is audio
+        if (!file.type.startsWith('audio/')) {
+          triggerToast('Invalid file format. Please upload an audio file (.mp3, .wav, .m4a, etc.)');
+          return;
+        }
+
+        setSelectedFile(file);
+        
+        // Calculate pre-upload duration
+        const objectUrl = URL.createObjectURL(file);
+        const audio = new Audio(objectUrl);
+        audio.addEventListener('loadedmetadata', () => {
+          setFileDuration(audio.duration);
+          URL.revokeObjectURL(objectUrl);
+        });
+      };
+
+      const formatSize = (bytes) => {
+        if (bytes === 0) return '0 Bytes';
+        const k = 1024;
+        const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+      };
+
+      const formatDuration = (seconds) => {
+        if (!seconds) return '0:00';
+        const mins = Math.floor(seconds / 60);
+        const secs = Math.floor(seconds % 60);
+        return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+      };
+
+      // Toggle stem selections
+      const handleStemToggle = (stemId) => {
+        // Prevent disabling all stems
+        if (selectedStems.includes(stemId) && selectedStems.length === 1) {
+          triggerToast('You must select at least one audio stem.');
+          return;
+        }
+        
+        if (selectedStems.includes(stemId)) {
+          setSelectedStems(prev => prev.filter(s => s !== stemId));
+        } else {
+          setSelectedStems(prev => [...prev, stemId]);
+        }
+      };
+
+      // -------------------------------------------------------------------------
+      // API Call: Start Separation
+      // -------------------------------------------------------------------------
+      const handleSeparate = async () => {
+        if (!selectedFile) {
+          triggerToast('Please upload an audio file first.');
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('model', selectedModel);
+        selectedStems.forEach(stem => {
+          formData.append('stems', stem);
+        });
+
+        try {
+          setView('processing');
+          setProgress(0);
+          setStatusMessage('Uploading track...');
+          
+          const res = await fetch(`${API}/separate`, {
+            method: 'POST',
+            body: formData,
+          });
+
+          if (!res.ok) {
+            const data = await res.json();
+            throw new Error(data.detail || 'Failed to start separation');
+          }
+
+          const data = await res.json();
+          setJobId(data.job_id);
+          setProgress(2);
+          setStatusMessage('Audio queued...');
+        } catch (err) {
+          console.error(err);
+          triggerToast(err.message || 'Connection lost. Is the FastAPI server running on http://localhost:8000?');
+          setView('upload');
+        }
+      };
+
+      // -------------------------------------------------------------------------
+      // API Call: Cancel separation job
+      // -------------------------------------------------------------------------
+      const handleCancelJob = async () => {
+        if (!jobId) return;
+        try {
+          await fetch(`${API}/job/${jobId}`, {
+            method: 'DELETE',
+          });
+          triggerToast('Stem separation job cancelled.', 'info');
+        } catch (err) {
+          console.error('Failed to delete job', err);
+        } finally {
+          setView('upload');
+          setSelectedFile(null);
+          setJobId(null);
+          setProgress(0);
+        }
+      };
+
+      // -------------------------------------------------------------------------
+      // Wavesurfer Player Initialization
+      // -------------------------------------------------------------------------
+      const initWavesurfers = async (id, stems) => {
+        setView('results');
+        setStatusMessage('Syncing waveforms...');
+        setProgress(95);
+
+        const newStems = {};
+        wavesurfersRef.current = {};
+        stemsAudioRef.current = {};
+
+        // 1. Initialize AudioContext and Master Gain
+        initAudioContext();
+        const ctx = audioCtxRef.current;
+
+        stems.forEach(stemName => {
+          const stemUrl = `${API}/download/${id}/${stemName}`;
+          newStems[stemName] = {
+            url: stemUrl,
+            loading: true, // decoding buffer in progress
+            volume: 0.8,
+            muted: false,
+            solo: false,
+            individualPlaying: false,
+            individualOffset: 0,
+          };
+        });
+        setAudioStems(newStems);
+
+        // 2. Load and decode audio data in parallel
+        await Promise.all(stems.map(async (stemName) => {
+          try {
+            const stemUrl = `${API}/download/${id}/${stemName}`;
+            const response = await fetch(stemUrl);
+            const arrayBuffer = await response.arrayBuffer();
+            
+            // Decode WAV to PCM AudioBuffer
+            const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+            
+            // Create GainNode for independent track gain
+            const gainNode = ctx.createGain();
+            gainNode.gain.value = 0.8;
+            gainNode.connect(masterGainRef.current);
+
+            // Store references in ref
+            stemsAudioRef.current[stemName] = {
+              audioBuffer,
+              gainNode,
+              sourceNode: null,
+              url: stemUrl,
+            };
+
+            setTotalDuration(audioBuffer.duration);
+
+            // Mark decoded in state
+            setAudioStems(prev => ({
+              ...prev,
+              [stemName]: { ...prev[stemName], loading: false }
+            }));
+          } catch (err) {
+            console.error(`Error loading stem ${stemName}:`, err);
+            triggerToast(`Failed to load stem: ${stemName}`);
+            setAudioStems(prev => ({
+              ...prev,
+              [stemName]: { ...prev[stemName], loading: false, error: true }
+            }));
+          }
+        }));
+
+        setProgress(100);
+        setStatusMessage('Ready');
+      };
+
+      const createWavesurferInstance = (stemName, containerId, accentColor) => {
+        if (wavesurfersRef.current[stemName]) return;
+
+        const ws = WaveSurfer.create({
+          container: `#${containerId}`,
+          waveColor: 'rgba(255, 255, 255, 0.1)',
+          progressColor: accentColor,
+          cursorColor: 'rgba(255, 255, 255, 0.3)',
+          cursorWidth: 2,
+          height: 60,
+          barWidth: 2,
+          barGap: 3,
+          barRadius: 2,
+          normalize: true,
+          url: audioStems[stemName].url,
+          interact: true,
+        });
+
+        ws.on('ready', () => {
+          ws.setTime(masterOffsetRef.current);
+        });
+
+        // Seek timeline interaction
+        ws.on('interaction', () => {
+          const targetTime = ws.getCurrentTime();
+          setCurrentTime(targetTime);
+          
+          if (masterPlayingRef.current) {
+            pauseMaster();
+            updateMasterOffset(targetTime);
+            // Sync all visual waveforms
+            Object.values(wavesurfersRef.current).forEach(otherWs => {
+              if (otherWs) otherWs.setTime(targetTime);
+            });
+            setTimeout(() => {
+              playMaster();
+            }, 50);
+          } else if (audioStems[stemName]?.individualPlaying) {
+            stopIndividual(stemName);
+            setAudioStems(prev => ({
+              ...prev,
+              [stemName]: { ...prev[stemName], individualOffset: targetTime }
+            }));
+            setTimeout(() => {
+              playIndividual(stemName);
+            }, 50);
+          } else {
+            updateMasterOffset(targetTime);
+            // Update individual offsets as well
+            setAudioStems(prev => {
+              const updated = {};
+              Object.keys(prev).forEach(name => {
+                updated[name] = { ...prev[name], individualOffset: targetTime };
+              });
+              return updated;
+            });
+            Object.values(wavesurfersRef.current).forEach(otherWs => {
+              if (otherWs) otherWs.setTime(targetTime);
+            });
+          }
+        });
+
+        wavesurfersRef.current[stemName] = ws;
+      };
+
+      const destroyAllWavesurfers = () => {
+        stopAllStemsPlaybacks();
+
+        Object.values(wavesurfersRef.current).forEach(ws => {
+          if (ws) ws.destroy();
+        });
+        wavesurfersRef.current = {};
+        
+        updateMasterPlaying(false);
+        updateMasterOffset(0);
+
+        if (audioCtxRef.current) {
+          audioCtxRef.current.close().catch(err => console.error("Error closing AudioContext:", err));
+          audioCtxRef.current = null;
+          masterGainRef.current = null;
+        }
+        stemsAudioRef.current = {};
+      };
+
+      // -------------------------------------------------------------------------
+      // Web Audio API Playback Actions
+      // -------------------------------------------------------------------------
+      const playMaster = async () => {
+        await ensureAudioContextRunning();
+        const ctx = audioCtxRef.current;
+        const when = ctx.currentTime;
+        const offset = masterOffsetRef.current;
+
+        // Stop individual playbacks first
+        stopAllStemsPlaybacks();
+
+        Object.keys(stemsAudioRef.current).forEach(name => {
+          const stem = stemsAudioRef.current[name];
+          
+          const source = ctx.createBufferSource();
+          source.buffer = stem.audioBuffer;
+          source.connect(stem.gainNode);
+          source.start(when, offset);
+          
+          stem.sourceNode = source;
+        });
+
+        // Trigger end of track reset on natural completion
+        const firstStemName = Object.keys(stemsAudioRef.current)[0];
+        if (firstStemName) {
+          const firstSource = stemsAudioRef.current[firstStemName].sourceNode;
+          if (firstSource) {
+            firstSource.onended = () => {
+              const elapsed = ctx.currentTime - masterStartedAtRef.current;
+              const currentPos = offset + elapsed;
+              if (currentPos >= totalDuration - 0.1) {
+                handleTrackFinished();
+              }
+            };
+          }
+        }
+
+        masterStartedAtRef.current = when;
+        updateMasterPlaying(true);
+      };
+
+      const pauseMaster = () => {
+        if (!masterPlayingRef.current) return;
+
+        const ctx = audioCtxRef.current;
+        const elapsed = ctx.currentTime - masterStartedAtRef.current;
+        const newOffset = Math.min(totalDuration, masterOffsetRef.current + elapsed);
+
+        Object.values(stemsAudioRef.current).forEach(stem => {
+          if (stem.sourceNode) {
+            try {
+              stem.sourceNode.stop();
+            } catch (e) {}
+            stem.sourceNode = null;
+          }
+        });
+
+        updateMasterOffset(newOffset);
+        updateMasterPlaying(false);
+      };
+
+      const playIndividual = async (stemName) => {
+        if (masterPlayingRef.current) {
+          pauseMaster();
+        }
+        stopAllStemsPlaybacks();
+
+        await ensureAudioContextRunning();
+        const ctx = audioCtxRef.current;
+        const when = ctx.currentTime;
+        const stem = stemsAudioRef.current[stemName];
+        const state = audioStems[stemName];
+        const offset = state.individualOffset;
+
+        const source = ctx.createBufferSource();
+        source.buffer = stem.audioBuffer;
+        source.connect(stem.gainNode);
+        source.start(when, offset);
+
+        stem.sourceNode = source;
+        stem.individualStartedAt = when;
+
+        setAudioStems(prev => ({
+          ...prev,
+          [stemName]: { ...prev[stemName], individualPlaying: true }
+        }));
+
+        source.onended = () => {
+          const elapsed = ctx.currentTime - stem.individualStartedAt;
+          const currentPos = offset + elapsed;
+          if (currentPos >= totalDuration - 0.1) {
+            stopIndividual(stemName, true);
+          }
+        };
+      };
+
+      const stopIndividual = (stemName, resetToZero = false) => {
+        const stem = stemsAudioRef.current[stemName];
+        if (!stem) return;
+
+        let newOffset = 0;
+        if (!resetToZero && stem.sourceNode && stem.individualStartedAt) {
+          const ctx = audioCtxRef.current;
+          const elapsed = ctx.currentTime - stem.individualStartedAt;
+          newOffset = Math.min(totalDuration, audioStems[stemName].individualOffset + elapsed);
+        }
+
+        if (stem.sourceNode) {
+          try {
+            stem.sourceNode.stop();
+          } catch (e) {}
+          stem.sourceNode = null;
+        }
+
+        setAudioStems(prev => ({
+          ...prev,
+          [stemName]: {
+            ...prev[stemName],
+            individualPlaying: false,
+            individualOffset: newOffset
+          }
+        }));
+
+        if (resetToZero) {
+          const ws = wavesurfersRef.current[stemName];
+          if (ws) ws.setTime(0);
+        }
+      };
+
+      const stopAllStemsPlaybacks = () => {
+        Object.keys(stemsAudioRef.current).forEach(name => {
+          const stem = stemsAudioRef.current[name];
+          if (audioStems[name]?.individualPlaying) {
+            stopIndividual(name);
+          } else if (stem.sourceNode) {
+            try {
+              stem.sourceNode.stop();
+            } catch (e) {}
+            stem.sourceNode = null;
+          }
+        });
+
+        setAudioStems(prev => {
+          const updated = {};
+          Object.keys(prev).forEach(name => {
+            updated[name] = { ...prev[name], individualPlaying: false };
+          });
+          return updated;
+        });
+      };
+
+      const handleTrackFinished = () => {
+        Object.values(stemsAudioRef.current).forEach(stem => {
+          if (stem.sourceNode) {
+            try {
+              stem.sourceNode.stop();
+            } catch (e) {}
+            stem.sourceNode = null;
+          }
+        });
+        updateMasterOffset(0);
+        updateMasterPlaying(false);
+        setCurrentTime(0);
+        setAudioStems(prev => {
+          const updated = {};
+          Object.keys(prev).forEach(name => {
+            updated[name] = { ...prev[name], individualPlaying: false, individualOffset: 0 };
+          });
+          return updated;
+        });
+        Object.values(wavesurfersRef.current).forEach(ws => {
+          if (ws) ws.setTime(0);
+        });
+      };
+
+      const togglePlayback = () => {
+        if (masterPlayingRef.current) {
+          pauseMaster();
+        } else {
+          playMaster();
+        }
+      };
+
+      const handleMasterScrub = (e) => {
+        const val = parseFloat(e.target.value);
+        setCurrentTime(val);
+
+        if (masterPlayingRef.current) {
+          pauseMaster();
+          updateMasterOffset(val);
+          setTimeout(() => {
+            playMaster();
+          }, 50);
+        } else {
+          updateMasterOffset(val);
+          // Sync all visual waveforms
+          Object.values(wavesurfersRef.current).forEach(ws => {
+            if (ws) ws.setTime(val);
+          });
+          // Update individual offsets
+          setAudioStems(prev => {
+            const updated = {};
+            Object.keys(prev).forEach(name => {
+              updated[name] = { ...prev[name], individualOffset: val };
+            });
+            return updated;
+          });
+        }
+      };
+
+      const handleMasterVolumeChange = (e) => {
+        const val = parseFloat(e.target.value);
+        setMasterVolume(val);
+        if (masterGainRef.current) {
+          masterGainRef.current.gain.value = val;
+        }
+      };
+
+      const handleVolumeChange = (stemName, value) => {
+        const val = parseFloat(value);
+        setAudioStems(prev => {
+          const updated = {
+            ...prev,
+            [stemName]: { ...prev[stemName], volume: val }
+          };
+          updateRealVolumes(updated);
+          return updated;
+        });
+      };
+
+      const handleMuteToggle = (stemName) => {
+        const newMuted = !audioStems[stemName].muted;
+        setAudioStems(prev => {
+          const updated = {
+            ...prev,
+            [stemName]: { ...prev[stemName], muted: newMuted }
+          };
+          updateRealVolumes(updated);
+          return updated;
+        });
+      };
+
+      const handleSoloToggle = (stemName) => {
+        const newSolo = !audioStems[stemName].solo;
+        setAudioStems(prev => {
+          const updated = {
+            ...prev,
+            [stemName]: { ...prev[stemName], solo: newSolo }
+          };
+          updateRealVolumes(updated);
+          return updated;
+        });
+      };
+
+      const isAnyStemSoloedAndNotThis = (stemName) => {
+        const soloedKeys = Object.keys(audioStems).filter(k => audioStems[k].solo);
+        return soloedKeys.length > 0 && !audioStems[stemName].solo;
+      };
+
+      const updateRealVolumes = (stemsState) => {
+        const soloedKeys = Object.keys(stemsState).filter(k => stemsState[k].solo);
+        const hasSolo = soloedKeys.length > 0;
+
+        Object.keys(stemsState).forEach(name => {
+          const audio = stemsAudioRef.current[name];
+          if (!audio) return;
+
+          const isMuted = stemsState[name].muted;
+          const isSoloed = stemsState[name].solo;
+
+          if (isMuted || (hasSolo && !isSoloed)) {
+            audio.gainNode.gain.value = 0;
+          } else {
+            audio.gainNode.gain.value = stemsState[name].volume;
+          }
+        });
+      };
+
+      // -------------------------------------------------------------------------
+      // Keyboard spacebar master playback trigger
+      // -------------------------------------------------------------------------
+      useEffect(() => {
+        const handleKeyDown = (e) => {
+          if (e.code === 'Space') {
+            if (
+              document.activeElement.tagName === 'INPUT' ||
+              document.activeElement.tagName === 'TEXTAREA' ||
+              document.activeElement.isContentEditable
+            ) {
+              return;
+            }
+            e.preventDefault();
+            togglePlayback();
+          }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+      }, [audioStems, totalDuration]);
+
+      // -------------------------------------------------------------------------
+      // Visual playhead synchronization loop
+      // -------------------------------------------------------------------------
+      useEffect(() => {
+        let animationFrameId;
+
+        const updatePlayheads = () => {
+          const ctx = audioCtxRef.current;
+          if (!ctx) {
+            animationFrameId = requestAnimationFrame(updatePlayheads);
+            return;
+          }
+
+          if (masterPlayingRef.current) {
+            const elapsed = ctx.currentTime - masterStartedAtRef.current;
+            const currentPos = Math.min(totalDuration, masterOffsetRef.current + elapsed);
+            
+            setCurrentTime(currentPos);
+            
+            Object.values(wavesurfersRef.current).forEach(ws => {
+              if (ws) ws.setTime(currentPos);
+            });
+          } else {
+            // Check individual playbacks
+            Object.keys(stemsAudioRef.current).forEach(name => {
+              const stem = stemsAudioRef.current[name];
+              const state = audioStems[name];
+              if (state && state.individualPlaying && stem.individualStartedAt) {
+                const elapsed = ctx.currentTime - stem.individualStartedAt;
+                const currentPos = Math.min(totalDuration, state.individualOffset + elapsed);
+                
+                const ws = wavesurfersRef.current[name];
+                if (ws) ws.setTime(currentPos);
+              }
+            });
+          }
+
+          animationFrameId = requestAnimationFrame(updatePlayheads);
+        };
+
+        animationFrameId = requestAnimationFrame(updatePlayheads);
+        return () => cancelAnimationFrame(animationFrameId);
+      }, [audioStems, totalDuration]);
+
+      // -------------------------------------------------------------------------
+      // ZIP Downloader
+      // -------------------------------------------------------------------------
+      const handleDownloadAll = async () => {
+        if (!jobId || Object.keys(audioStems).length === 0) return;
+        setZipping(true);
+        triggerToast('Packaging stems into ZIP...', 'success');
+
+        try {
+          const zip = new JSZip();
+          const stemsFolder = zip.folder("stems");
+
+          await Promise.all(Object.keys(audioStems).map(async (name) => {
+            const url = audioStems[name].url;
+            const response = await fetch(url);
+            const blob = await response.blob();
+            stemsFolder.file(`${name}.wav`, blob);
+          }));
+
+          const content = await zip.generateAsync({ type: "blob" });
+          
+          // Trigger file download
+          const link = document.createElement("a");
+          link.href = URL.createObjectURL(content);
+          link.download = `stems_${selectedFile.name.split('.')[0]}.zip`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          
+          triggerToast('ZIP download initiated.', 'success');
+        } catch (err) {
+          console.error(err);
+          triggerToast('Failed to create ZIP bundle.');
+        } finally {
+          setZipping(false);
+        }
+      };
+
+      const handleReset = () => {
+        // Clean up server jobs
+        if (jobId) {
+          fetch(`${API}/job/${jobId}`, { method: 'DELETE' }).catch(err => console.error(err));
+        }
+        if (urlTrackInfo) {
+          fetch(`${API}/audio/${urlTrackInfo.job_id}`, { method: 'DELETE' }).catch(err => console.error(err));
+          setUrlTrackInfo(null);
+        }
+        destroyAllWavesurfers();
+        setSelectedFile(null);
+        setJobId(null);
+        setProgress(0);
+        setUrlInput('');
+        setUrlError('');
+        setIsUrlValid(false);
+        setView('upload');
+      };
+
+
+      // -------------------------------------------------------------------------
+      // Component Rendering
+      // -------------------------------------------------------------------------
+      return (
+        <div className="relative min-h-screen flex flex-col items-center justify-start px-4 md:px-8 py-8 md:py-16">
+          <ToastContainer toasts={toasts} removeToast={removeToast} />
+          
+          {/* Header */}
+          <header className="w-full max-w-5xl flex items-center justify-between mb-12">
+            <div className="flex items-center gap-3">
+              <span className="text-3xl">🎙️</span>
+              <div>
+                <h1 className="text-2xl font-extrabold tracking-tight text-white flex items-center gap-2">
+                  StemSplitter <span className="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full border border-indigo-500/30">AI v4</span>
+                </h1>
+                <p className="text-xs text-zinc-400 font-medium tracking-wide uppercase">Powered by Hybrid Transformer Demucs</p>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-4">
+              {/* Health Indicator Widget */}
+              <div className="flex items-center gap-2 bg-zinc-900/60 border border-zinc-800/80 px-3 py-1.5 rounded-full">
+                <span className={`w-2 h-2 rounded-full ${backendOnline ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`}></span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-300">
+                  {backendOnline ? 'Backend Online' : 'Backend Offline'}
+                </span>
+              </div>
+              
+              {view === 'results' && (
+                <button
+                  onClick={handleReset}
+                  className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors duration-200 text-sm font-semibold bg-zinc-900/60 hover:bg-zinc-800/80 px-4 py-2 rounded-xl border border-zinc-800"
+                >
+                  🔄 Separate Another
+                </button>
+              )}
+            </div>
+          </header>
+
+          {/* VIEW: Upload File & Select Settings */}
+          {view === 'upload' && (
+            <main className="w-full max-w-2xl bg-zinc-950/60 backdrop-blur-xl rounded-3xl border border-zinc-800/60 p-6 md:p-8 shadow-2xl relative overflow-hidden transition-all duration-300 animate-card-in">
+              <div className="absolute top-0 left-0 w-full h-[3px] bg-gradient-to-r from-violet-500 via-pink-500 to-indigo-500"></div>
+              
+              {/* Tab Switcher */}
+              <div className="flex bg-zinc-900/50 p-1.5 rounded-2xl border border-zinc-800/60 mb-8 w-full max-w-sm mx-auto relative overflow-hidden">
+                <button
+                  onClick={() => setActiveTab('upload')}
+                  className={`flex-1 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all duration-300 relative z-10 ${
+                    activeTab === 'upload' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  📁 Upload File
+                </button>
+                <button
+                  onClick={() => setActiveTab('url')}
+                  className={`flex-1 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all duration-300 relative z-10 ${
+                    activeTab === 'url' ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  🔗 Paste URL
+                </button>
+                {/* Sliding background indicator */}
+                <div
+                  className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] bg-indigo-600 rounded-xl transition-all duration-300 ease-out z-0 ${
+                    activeTab === 'upload' ? 'left-1.5' : 'left-[50%]'
+                  }`}
+                ></div>
+              </div>
+
+              {activeTab === 'upload' ? (
+                // TAB 1: Upload File
+                <div className="space-y-6">
+                  <h2 className="text-xl font-bold text-white">Split audio track into stems</h2>
+
+                  {/* Drag and Drop Zone */}
+                  <div
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    onClick={() => document.getElementById('audio-input').click()}
+                    className={`w-full rounded-2xl border-2 border-dashed flex flex-col items-center justify-center py-10 px-6 text-center cursor-pointer transition-all duration-300 ${
+                      isDragging
+                        ? 'border-indigo-500 bg-indigo-950/20 drag-pulse'
+                        : selectedFile
+                        ? 'border-emerald-500/50 bg-emerald-950/10'
+                        : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/20'
+                    }`}
+                  >
+                    <input
+                      id="audio-input"
+                      type="file"
+                      accept="audio/*"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                    
+                    {selectedFile ? (
+                      <div className="flex flex-col items-center">
+                        <span className="text-4xl mb-3">🎵</span>
+                        <h3 className="text-sm font-semibold text-emerald-400 break-all max-w-lg">{selectedFile.name}</h3>
+                        <div className="flex gap-4 text-xs text-zinc-400 mt-2 font-medium">
+                          <span>Size: {formatSize(selectedFile.size)}</span>
+                          <span>•</span>
+                          <span>Duration: {formatDuration(fileDuration)}</span>
+                        </div>
+                        <span className="mt-4 text-xs text-indigo-400 font-semibold bg-indigo-950/40 px-3 py-1 rounded-full border border-indigo-500/20 hover:bg-indigo-900/40 transition-colors">
+                          Change Audio File
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center">
+                        <div className="w-12 h-12 rounded-xl bg-zinc-900 flex items-center justify-center border border-zinc-800 mb-4">
+                          <svg className="w-6 h-6 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                          </svg>
+                        </div>
+                        <p className="text-sm font-semibold text-zinc-300">Drag and drop your audio track here</p>
+                        <p className="text-xs text-zinc-500 mt-1">or click to browse your local files</p>
+                        <p className="text-[10px] text-zinc-600 mt-3 font-semibold uppercase tracking-wider">MP3, WAV, M4A, FLAC, AAC</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Model & Description */}
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-2">
+                      Neural Model (Pretrained)
+                    </label>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {MODELS.map(model => (
+                        <button
+                          key={model.id}
+                          onClick={() => setSelectedModel(model.id)}
+                          className={`p-3 rounded-xl border text-left flex flex-col justify-between transition-all duration-200 ${
+                            selectedModel === model.id
+                              ? 'border-indigo-500 bg-indigo-950/20 text-white shadow-[0_0_15px_rgba(99,102,241,0.1)] text-left'
+                              : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/35 text-zinc-300 text-left'
+                          }`}
+                        >
+                          <div>
+                            <span className="text-xs font-semibold block">{model.name}</span>
+                            <span className="text-[10px] text-zinc-500 leading-normal block mt-1">{model.desc}</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Stem Selectors */}
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-2">
+                      Stems to extract
+                    </label>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                      {Object.keys(STEM_CONFIGS).map(stemId => {
+                        const conf = STEM_CONFIGS[stemId];
+                        const is6sOnly = stemId === 'guitar' || stemId === 'piano';
+                        const disabled = is6sOnly && selectedModel !== 'htdemucs_6s';
+                        const isSelected = selectedStems.includes(stemId) && !disabled;
+
+                        return (
+                          <button
+                            key={stemId}
+                            disabled={disabled}
+                            onClick={() => handleStemToggle(stemId)}
+                            className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all duration-200 ${
+                              disabled
+                                ? 'opacity-30 border-zinc-900 bg-zinc-950 text-zinc-600 cursor-not-allowed'
+                                : isSelected
+                                ? 'border-indigo-500 text-white font-semibold'
+                                : 'border-zinc-800 hover:border-zinc-700 bg-zinc-900/35 text-zinc-400'
+                            }`}
+                            style={{
+                              backgroundColor: isSelected ? conf.bg : '',
+                            }}
+                            title={disabled ? 'Requires HTDemucs 6 Stems model' : `Extract ${conf.label}`}
+                          >
+                            <span className="text-xl">{conf.icon}</span>
+                            <span className="text-[10px] uppercase font-semibold">{conf.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* CTA Separate Button */}
+                  <button
+                    onClick={handleSeparate}
+                    disabled={!selectedFile}
+                    className={`w-full mt-2 py-4 rounded-xl font-bold text-sm tracking-wide uppercase transition-all duration-300 ${
+                      selectedFile
+                        ? 'bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white shadow-lg shadow-indigo-500/20 active:scale-[0.99]'
+                        : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                    }`}
+                  >
+                    🚀 Separate Stems
+                  </button>
+                </div>
+              ) : (
+                // TAB 2: Paste URL
+                <form onSubmit={handleUrlSubmit} className="space-y-6">
+                  <h2 className="text-xl font-bold text-white">Import from Streaming URL</h2>
+                  
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-2">
+                      YouTube or SoundCloud URL
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        placeholder="https://www.youtube.com/watch?v=... or https://soundcloud.com/..."
+                        value={urlInput}
+                        onChange={handleUrlChange}
+                        onBlur={handleUrlBlur}
+                        className={`w-full bg-zinc-900/60 border rounded-xl py-4 pl-4 pr-12 text-sm text-white placeholder-zinc-500 focus:outline-none transition-all duration-200 ${
+                          urlError
+                            ? 'border-red-500/50 focus:border-red-500/80 bg-red-950/10'
+                            : isUrlValid
+                            ? 'border-emerald-500/50 focus:border-emerald-500/80 bg-emerald-950/10'
+                            : 'border-zinc-800 focus:border-zinc-700'
+                        }`}
+                      />
+                      
+                      {/* Validation status icon */}
+                      <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center justify-center">
+                        {isUrlValid && (
+                          <span className="text-emerald-400 text-lg font-bold">✓</span>
+                        )}
+                        {urlError && (
+                          <span className="text-red-400 text-lg font-bold">✗</span>
+                        )}
+                      </div>
+                    </div>
+                    
+                    {urlError && (
+                      <p className="text-xs text-red-400 mt-2 font-medium">{urlError}</p>
+                    )}
+
+                    {/* Inline preflight check error alert */}
+                    {preflightError && (
+                      <div className={`mt-4 p-4 rounded-2xl border text-left flex flex-col justify-start transition-all duration-300 animate-card-in ${
+                        preflightError.isHardError
+                          ? 'border-red-500/35 bg-red-950/15 text-red-200 shadow-[0_0_15px_rgba(239,68,68,0.05)]'
+                          : 'border-amber-500/35 bg-amber-950/15 text-amber-200 shadow-[0_0_15px_rgba(245,158,11,0.05)]'
+                      }`}>
+                        <div className="flex gap-2.5 items-start mb-2">
+                          <span className="text-xl shrink-0">
+                            {preflightError.isHardError ? '❌' : '⚠️'}
+                          </span>
+                          <div className="flex-1">
+                            <span className="text-xs font-bold uppercase tracking-wider block opacity-70">
+                              Can't download this video
+                            </span>
+                            {preflightError.title && (
+                              <span className="text-sm font-bold block mt-0.5 text-white">
+                                "{preflightError.title}"
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="text-xs leading-relaxed mb-3">
+                          {preflightError.user_message}
+                        </p>
+
+                        {/* Collapsible Section */}
+                        <details className="group border-t border-zinc-800/40 pt-2 cursor-pointer">
+                          <summary className="text-[10px] font-bold uppercase tracking-widest text-zinc-400 hover:text-zinc-300 flex items-center justify-between select-none">
+                            <span>Why does this happen?</span>
+                            <span className="transition-transform duration-200 group-open:rotate-180">▼</span>
+                          </summary>
+                          <p className="text-[11px] text-zinc-400 mt-2 leading-relaxed pl-1 select-text">
+                            {(() => {
+                              switch (preflightError.error_reason) {
+                                case 'drm':
+                                case 'no_audio_formats':
+                                  return "VEVO and major record labels (Universal, Sony, Warner) use DRM to prevent audio extraction from their official YouTube videos. This is a YouTube-level restriction that yt-dlp cannot bypass. Try searching for a non-official upload or a lyric video of the same song.";
+                                case 'geo_blocked':
+                                  return "The video owner has restricted this content to certain countries. Your server is located in a region where it's not available.";
+                                case 'age_restricted':
+                                  return "YouTube requires account verification for this video. The backend would need cookies from a logged-in YouTube session.";
+                                case 'private':
+                                case 'deleted':
+                                  return "The video no longer exists or was made private by the uploader.";
+                                default:
+                                  return "The media could not be parsed. It may be restricted by the uploader or invalid.";
+                              }
+                            })()}
+                          </p>
+                        </details>
+
+                        <button
+                          type="button"
+                          onClick={() => setPreflightError(null)}
+                          className="mt-3 text-[10px] font-bold uppercase tracking-wider bg-zinc-900/40 hover:bg-zinc-800 border border-zinc-850 text-zinc-300 px-3 py-1.5 rounded-lg w-fit transition-all"
+                        >
+                          Dismiss Alert
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Hint pills */}
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Platforms:</span>
+                    <span className="text-[10px] font-medium bg-zinc-900 border border-zinc-850 text-zinc-300 px-2.5 py-1 rounded-full flex items-center gap-1.5">
+                      <span className="text-red-500 font-bold">YT</span> youtube.com
+                    </span>
+                    <span className="text-[10px] font-medium bg-zinc-900 border border-zinc-850 text-zinc-300 px-2.5 py-1 rounded-full flex items-center gap-1.5">
+                      <span className="text-orange-500 font-bold">SC</span> soundcloud.com
+                    </span>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={!isUrlValid || preflightLoading}
+                    onClick={handleUrlSubmit}
+                    className={`w-full py-4 rounded-xl font-bold text-sm tracking-wide uppercase transition-all duration-300 flex items-center justify-center gap-2.5 ${
+                      isUrlValid && !preflightLoading
+                        ? 'bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white shadow-lg shadow-indigo-500/20 active:scale-[0.99]'
+                        : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                    }`}
+                  >
+                    {preflightLoading ? (
+                      <>
+                        <svg className="animate-spin h-5 w-5 text-indigo-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span>Checking URL...</span>
+                      </>
+                    ) : (
+                      <span>📥 Download Audio</span>
+                    )}
+                  </button>
+                </form>
+              )}
+            </main>
+          )}
+
+          {/* VIEW: URL Downloading Progress & Diagnostic Card */}
+          {view === 'url_downloading' && (
+            <main className={`w-full max-w-md backdrop-blur-xl rounded-3xl border p-8 shadow-2xl flex flex-col items-center justify-center text-center transition-all duration-300 ${
+              downloadStatus === 'error'
+                ? 'bg-red-950/15 border-red-500/30 shadow-red-950/10 animate-card-in'
+                : 'bg-zinc-950/60 border-zinc-800/60 shadow-black/50 animate-card-in'
+            }`}>
+              {downloadStatus === 'error' ? (
+                // Error Dashboard View
+                <div className="w-full flex flex-col items-center">
+                  <div className="w-14 h-14 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center text-3xl mb-4 text-red-400">
+                    ⚠️
+                  </div>
+                  <h2 className="text-lg font-bold text-white mb-2">Download Failed</h2>
+                  <p className="text-sm text-zinc-400 font-medium">{downloadMessage || 'The downloader encountered an error.'}</p>
+                  
+                  {/* Monospace Raw Log */}
+                  <div className="w-full bg-zinc-950 border border-zinc-900 rounded-2xl p-4 text-left my-4 relative overflow-hidden">
+                    <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block mb-2">Raw Error Diagnostic Log</span>
+                    <pre className="text-xs font-mono text-red-300 max-h-32 overflow-y-auto whitespace-pre-wrap break-all pr-1 select-text">
+                      {downloadError || 'No detailed error message was returned.'}
+                    </pre>
+                  </div>
+
+                  {/* Context Hint */}
+                  <div className="w-full bg-amber-500/10 border border-amber-500/20 rounded-xl p-3.5 text-left mb-6 flex gap-2.5 items-start">
+                    <span className="text-sm shrink-0 mt-0.5">💡</span>
+                    <p className="text-xs text-amber-300 font-medium leading-relaxed">
+                      <strong>Troubleshooting Hint:</strong> {(() => {
+                        if (!downloadError) return "yt-dlp could not process this URL. Please verify the link is working.";
+                        const errLower = downloadError.toLowerCase();
+                        if (errLower.includes("sign in") || errLower.includes("login") || errLower.includes("confirm your age") || errLower.includes("account")) {
+                          return "This video is age-restricted or requires a YouTube account login to access.";
+                        }
+                        if (errLower.includes("not available") || errLower.includes("unavailable") || errLower.includes("private") || errLower.includes("deleted")) {
+                          return "The media is private, deleted, or restricted/blocked in your geographic region.";
+                        }
+                        if (errLower.includes("copyright") || errLower.includes("blocked") || errLower.includes("claim") || errLower.includes("rights")) {
+                          return "The audio is blocked or muted due to copyright claim restrictions.";
+                        }
+                        return "yt-dlp was unable to parse this URL. Ensure the track is public and accessible.";
+                      })()}
+                    </p>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="flex flex-col sm:flex-row gap-3 w-full">
+                    <button
+                      onClick={() => {
+                        setView('upload');
+                        setActiveTab('url');
+                        setDownloadJobId(null);
+                        setDownloadError(null);
+                      }}
+                      className="flex-1 py-3 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white rounded-xl border border-zinc-800 font-bold text-xs uppercase tracking-wider transition-all"
+                    >
+                      👈 Try another URL
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (downloadError) {
+                          navigator.clipboard.writeText(downloadError);
+                          triggerToast('Error log copied to clipboard!', 'success');
+                        }
+                      }}
+                      className="flex-1 py-3 bg-red-950/40 hover:bg-red-950/70 text-red-300 hover:text-red-200 rounded-xl border border-red-500/30 font-bold text-xs uppercase tracking-wider transition-all"
+                    >
+                      📋 Copy error log
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                // Progress Loader View
+                <div className="w-full flex flex-col items-center relative">
+                  {/* Indeterminate Shimmer Bar for Processing State */}
+                  {downloadStatus === 'processing' && (
+                    <div className="absolute top-[-32px] left-[-32px] right-[-32px] h-[3px] bg-zinc-900 overflow-hidden rounded-t-3xl">
+                      <div className="h-full w-full bg-indigo-600 shimmer-bar"></div>
+                    </div>
+                  )}
+
+                  <h2 className="text-lg font-bold text-white mb-8">
+                    {downloadStatus === 'processing' ? 'Resolving Audio Stream' :
+                     downloadStatus === 'transferring' ? 'Preparing Separation Mixer' : 
+                     downloadStatus === 'converting' ? 'Converting Audio Format' : 
+                     'Downloading Audio'}
+                  </h2>
+                  
+                  {/* Visual Status Indicator (Ring or Icon) */}
+                  {downloadStatus === 'processing' ? (
+                    <div className={`w-44 h-44 rounded-full bg-zinc-900/40 border border-zinc-800/80 flex items-center justify-center relative overflow-hidden mb-4 ${isStale ? 'pulse-once' : 'animate-pulse'}`}>
+                      <svg className="w-16 h-16 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z"></path>
+                      </svg>
+                    </div>
+                  ) : (
+                    /* Progress Ring for Downloading & Converting */
+                    <div className={`relative w-44 h-44 mb-4 ${downloadStatus === 'converting' ? 'animate-pulse' : ''} ${isStale ? 'pulse-once' : ''}`}>
+                      <svg className="w-full h-full transform -rotate-90">
+                        <circle
+                          cx="88"
+                          cy="88"
+                          r="76"
+                          className="stroke-zinc-900 fill-none"
+                          strokeWidth="10"
+                        />
+                        <circle
+                          cx="88"
+                          cy="88"
+                          r="76"
+                          className={`fill-none transition-all duration-300 ${
+                            downloadProgress >= 100 
+                              ? 'stroke-emerald-500' 
+                              : downloadStatus === 'converting' 
+                              ? 'stroke-pink-500' 
+                              : downloadStatus === 'transferring' 
+                              ? 'stroke-violet-500' 
+                              : 'stroke-indigo-500'
+                          }`}
+                          strokeWidth="10"
+                          strokeDasharray="477"
+                          strokeDashoffset={(() => {
+                            const progressVal = downloadStatus === 'converting' ? 85 : downloadProgress;
+                            return progressVal > 0 ? 477 - (477 * progressVal) / 100 : 477;
+                          })()}
+                          strokeLinecap="round"
+                          style={{ transition: 'stroke-dashoffset 0.4s ease-out, stroke 0.3s ease' }}
+                        />
+                      </svg>
+                      
+                      <div className="absolute inset-0 flex flex-col items-center justify-center">
+                        <div className="mb-1">
+                          {downloadStatus === 'converting' ? (
+                            <svg className="w-10 h-10 text-pink-400 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            </svg>
+                          ) : downloadStatus === 'transferring' ? (
+                            <svg className="w-10 h-10 text-violet-400 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"></path>
+                            </svg>
+                          ) : (
+                            <svg className="w-10 h-10 text-indigo-400 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path>
+                            </svg>
+                          )}
+                        </div>
+                        <span className="text-xl font-extrabold tracking-tight text-white">
+                          {downloadStatus === 'converting' ? '85' : Math.round(downloadProgress)}%
+                        </span>
+                        <span className="text-[9px] text-zinc-400 uppercase tracking-widest font-semibold">Progress</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Linear Progress Bar Component */}
+                  <div className="w-full max-w-xs mt-6 mb-4">
+                    {downloadStatus === 'processing' ? (
+                      <div className="w-full bg-zinc-900 rounded-full h-2 overflow-hidden border border-zinc-800/50 relative">
+                        <div className="h-full w-2/3 bg-gradient-to-r from-indigo-500 to-violet-600 rounded-full shimmer-bar absolute left-0 top-0"></div>
+                      </div>
+                    ) : (
+                      <div className="w-full bg-zinc-900 rounded-full h-2 overflow-hidden border border-zinc-800/50">
+                        <div 
+                          className={`h-full rounded-full transition-all duration-300 ease-out ${
+                            downloadProgress >= 100 
+                              ? 'bg-emerald-500' 
+                              : downloadStatus === 'converting' 
+                              ? 'bg-pink-500' 
+                              : downloadStatus === 'transferring' 
+                              ? 'bg-violet-500' 
+                              : 'bg-indigo-500'
+                          }`}
+                          style={{ width: `${downloadStatus === 'converting' ? 85 : downloadProgress}%` }}
+                        ></div>
+                      </div>
+                    )}
+                    
+                    <div className="flex justify-between items-center mt-2 px-1 text-[10px] text-zinc-500 font-bold tracking-wider uppercase">
+                      <span>
+                        {downloadStatus === 'processing' ? 'Resolving...' :
+                         downloadStatus === 'converting' ? '85%' : `${Math.round(downloadProgress)}%`}
+                      </span>
+                      <span>
+                        {downloadStatus === 'processing' ? 'Negotiating format' :
+                         downloadStatus === 'transferring' ? 'Transferring...' : 
+                         downloadStatus === 'converting' ? 'Converting...' : 
+                         downloadProgress > 0 ? `${downloadedStr} of ${totalStr}` : 'Connecting...'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Speed & ETA Badge Row */}
+                  {downloadStatus === 'downloading' && speedStr !== '...' && (
+                    <div className="flex items-center gap-2 mb-6 text-[11px] text-zinc-400 font-semibold bg-zinc-900/40 px-3.5 py-1.5 rounded-full border border-zinc-900/60 animate-card-in">
+                      <span className="flex items-center gap-1 text-indigo-400">
+                        ⚡ {speedStr}
+                      </span>
+                      <span className="text-zinc-600">•</span>
+                      <span className="flex items-center gap-1 text-violet-400">
+                        ⏱️ ETA: {etaStr}
+                      </span>
+                    </div>
+                  )}
+
+                  <p className="text-sm font-semibold text-white tracking-wide min-h-[20px] max-w-sm px-4 break-all">
+                    {downloadStatus === 'processing' ? 'Resolving audio stream...' :
+                     downloadStatus === 'converting' ? 'Converting to WAV... (this takes ~10–20s)' : 
+                     downloadMessage}
+                  </p>
+                  <p className="text-xs text-indigo-400 font-medium mt-1.5 leading-normal italic">
+                    {downloadStatus === 'processing' ? 'YouTube is negotiating the stream format...' :
+                     downloadStatus === 'transferring' ? 'This takes only a second...' :
+                     downloadStatus === 'converting' ? 'Running high-fidelity wav transcoding...' :
+                     'Downloading audio streams...'}
+                  </p>
+
+                  {/* Stuck Safeguard / Warnings */}
+                  {(() => {
+                    const secondsInProcessing = processingStartedAt ? Math.round((Date.now() - processingStartedAt) / 1000) : 0;
+                    if (downloadStatus === 'processing' && secondsInProcessing > 20) {
+                      return (
+                        <div className="mt-4 p-3 rounded-xl border border-amber-500/30 bg-amber-950/10 text-amber-300 text-xs text-left max-w-xs leading-relaxed animate-card-in">
+                          ⚠️ This is taking longer than usual. YouTube may be throttling the request. Hang tight or try cancelling.
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
+
+                  {isStale && (
+                    <p className="text-[11px] text-zinc-500 italic mt-2 animate-pulse">
+                      still working...
+                    </p>
+                  )}
+
+                  {/* Cancel Actions */}
+                  {(downloadStatus === 'downloading' || downloadStatus === 'processing') && (
+                    <div className="flex flex-col gap-2.5 w-full max-w-xs mt-6 animate-card-in">
+                      <button
+                        onClick={handleCancelDownload}
+                        className="w-full py-3 bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 hover:text-white rounded-xl border border-zinc-850 font-bold text-xs uppercase tracking-wider transition-all"
+                      >
+                        🚫 Cancel Download
+                      </button>
+
+                      {(() => {
+                        const secondsInProcessing = processingStartedAt ? Math.round((Date.now() - processingStartedAt) / 1000) : 0;
+                        if (downloadStatus === 'processing' && secondsInProcessing > 60) {
+                          return (
+                            <button
+                              onClick={() => {
+                                handleCancelDownload();
+                                setTimeout(() => {
+                                  handleUrlSubmit();
+                                }, 300);
+                              }}
+                              className="w-full py-3 bg-indigo-950/40 hover:bg-indigo-900/60 text-indigo-300 hover:text-indigo-200 rounded-xl border border-indigo-500/20 font-bold text-xs uppercase tracking-wider transition-all"
+                            >
+                              🔄 Cancel & Retry
+                            </button>
+                          );
+                        }
+                        return null;
+                      })()}
+                    </div>
+                  )}
+                </div>
+              )}
+            </main>
+          )}
+
+          {/* VIEW: URL Results */}
+          {view === 'url_results' && urlTrackInfo && (
+            <main className="w-full max-w-lg bg-zinc-950/60 backdrop-blur-xl rounded-3xl border border-zinc-800/60 p-6 md:p-8 shadow-2xl flex flex-col items-center justify-center transition-all duration-300 relative overflow-hidden">
+              <div className="absolute top-0 left-0 w-full h-[3px] bg-gradient-to-r from-violet-500 via-pink-500 to-indigo-500"></div>
+
+              <h2 className="text-lg font-bold text-white mb-6 w-full text-left">Audio Track Retrieved</h2>
+              
+              {/* Track Result Card */}
+              <div className="w-full bg-zinc-900/40 border border-zinc-800/60 rounded-2xl p-4 flex gap-4 items-center relative overflow-hidden mb-6">
+                {/* Thumbnail */}
+                <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 shrink-0">
+                  {urlTrackInfo.thumbnail ? (
+                    <img
+                      src={urlTrackInfo.thumbnail}
+                      alt={urlTrackInfo.title}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-2xl bg-zinc-950">
+                      🎵
+                    </div>
+                  )}
+                  {/* Duration pill */}
+                  <span className="absolute top-1 right-1 bg-black/85 text-[9px] font-semibold px-1.5 py-0.5 rounded text-white tracking-wide">
+                    {formatDuration(urlTrackInfo.duration_sec)}
+                  </span>
+                </div>
+
+                {/* Info */}
+                <div className="flex-1 min-w-0 pr-16 text-left">
+                  <h3 className="text-sm font-bold text-white truncate leading-snug">{urlTrackInfo.title}</h3>
+                  <p className="text-xs text-zinc-400 mt-1 truncate font-medium">{urlTrackInfo.artist}</p>
+                </div>
+
+                {/* Source badge top-right */}
+                <div className="absolute right-4 top-4">
+                  {urlTrackInfo.platform === 'youtube' ? (
+                    <span className="text-[9px] font-extrabold uppercase tracking-widest px-2.5 py-1 rounded-full text-white bg-[#FF0000] border border-[#FF0000]/20 shadow-[0_0_10px_rgba(255,0,0,0.2)]">
+                      YouTube
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-extrabold uppercase tracking-widest px-2.5 py-1 rounded-full text-white bg-[#FF5500] border border-[#FF5500]/20 shadow-[0_0_10px_rgba(255,85,0,0.2)]">
+                      SoundCloud
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* CTA Download WAV Button */}
+              <a
+                href={`${API}${urlTrackInfo.download_url}`}
+                download
+                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm tracking-wide uppercase py-4 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/10 hover:shadow-indigo-500/20 transition-all duration-300 mb-4 active:scale-[0.99] hover:glow-effect"
+              >
+                <span>⬇ Download .wav</span>
+              </a>
+
+              {/* CTA Separate Stems Button */}
+              <button
+                onClick={handleSeparateDownloadedTrack}
+                className="w-full bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white font-bold text-sm tracking-wide uppercase py-4 rounded-xl border border-zinc-800 transition-all duration-300 mb-6 active:scale-[0.99]"
+              >
+                ⚙️ Separate Stems with this track
+              </button>
+
+              {/* Reset link */}
+              <button
+                onClick={() => {
+                  fetch(`${API}/audio/${urlTrackInfo.job_id}`, { method: 'DELETE' }).catch(err => console.error(err));
+                  setView('upload');
+                  setActiveTab('url');
+                  setUrlInput('');
+                  setUrlError('');
+                  setIsUrlValid(false);
+                  setUrlTrackInfo(null);
+                }}
+                className="text-xs font-semibold text-zinc-400 hover:text-zinc-200 transition-colors uppercase tracking-wider"
+              >
+                Download Another Track
+              </button>
+            </main>
+          )}
+
+          {/* VIEW: Processing Loader & Progress Circle */}
+          {view === 'processing' && (
+            <main className="w-full max-w-md bg-zinc-950/60 backdrop-blur-xl rounded-3xl border border-zinc-800/60 p-8 shadow-2xl flex flex-col items-center justify-center text-center transition-all duration-300">
+              <h2 className="text-lg font-bold text-white mb-8">De-mixing Audio Sources</h2>
+
+              {/* Circular Progress Bar */}
+              <div className="relative w-44 h-44 mb-8">
+                {/* SVG circular track */}
+                <svg className="w-full h-full transform -rotate-90">
+                  <circle
+                    cx="88"
+                    cy="88"
+                    r="76"
+                    className="stroke-zinc-900 fill-none"
+                    strokeWidth="10"
+                  />
+                  <circle
+                    cx="88"
+                    cy="88"
+                    r="76"
+                    className="stroke-indigo-500 fill-none transition-all duration-300"
+                    strokeWidth="10"
+                    strokeDasharray="477"
+                    strokeDashoffset={477 - (477 * progress) / 100}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                {/* Centered progress percentage */}
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-4xl font-extrabold tracking-tighter text-white">{progress}%</span>
+                  <span className="text-[10px] text-zinc-400 uppercase tracking-widest font-semibold mt-1">Progress</span>
+                </div>
+              </div>
+
+              {/* Active Pulsing Visualizer wave mockup */}
+              <div className="flex items-center gap-1 mb-8 h-8">
+                {[...Array(12)].map((_, i) => (
+                  <div
+                    key={i}
+                    className="w-1.5 rounded-full bg-indigo-500/50 eq-bar"
+                    style={{
+                      height: '4px',
+                      animationDelay: `${i * 0.08}s`
+                    }}
+                  />
+                ))}
+              </div>
+
+              {/* Dynamic cycling instructions & Server status messages */}
+              <p className="text-sm font-semibold text-white tracking-wide">{cyclingMessage}</p>
+              <p className="text-xs text-indigo-400 font-medium mt-1 leading-normal italic">{statusMessage}</p>
+
+              {/* Cancel Button */}
+              <button
+                onClick={handleCancelJob}
+                className="mt-8 text-xs font-bold text-red-400 hover:text-red-300 uppercase tracking-wider bg-red-950/30 hover:bg-red-950/60 border border-red-500/20 px-6 py-2.5 rounded-xl transition-all"
+              >
+                🛑 Cancel Operation
+              </button>
+            </main>
+          )}
+
+          {/* VIEW: Staggered Stems Mixer Results */}
+          {view === 'results' && (
+            <main className="w-full max-w-5xl flex flex-col items-center pb-28">
+              {/* Grid layout for stem cards */}
+              <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-4">
+                {Object.keys(audioStems).map((stemName, index) => {
+                  const conf = STEM_CONFIGS[stemName] || { label: stemName, icon: '🎵', color: '#8B5CF6', bg: 'rgba(139, 92, 246, 0.15)' };
+                  const stem = audioStems[stemName];
+                  const wsContainerId = `wavesurfer-${stemName}`;
+
+                  // Triggers wavesurfer instance rendering in DOM
+                  if (!stem.loading) {
+                    setTimeout(() => {
+                      createWavesurferInstance(stemName, wsContainerId, conf.color);
+                    }, 50);
+                  }
+
+                  const isSilenced = stem.muted || isAnyStemSoloedAndNotThis(stemName);
+                  const hasSolo = Object.values(audioStems).some(s => s.solo);
+
+                  if (stem.loading) {
+                    return (
+                      <div
+                        key={stemName}
+                        className="bg-zinc-950/40 backdrop-blur-xl border border-zinc-900/40 rounded-3xl p-5 shadow-lg relative flex flex-col justify-between overflow-hidden animate-pulse"
+                      >
+                        {/* Left Accent indicator line placeholder */}
+                        <div
+                          className="absolute left-0 top-0 bottom-0 w-[4px] bg-zinc-850"
+                        ></div>
+
+                        {/* Stem Header Skeleton */}
+                        <div className="flex items-center justify-between mb-4">
+                          <div className="flex items-center gap-2.5 w-full">
+                            <div className="w-8 h-8 rounded-lg bg-zinc-900"></div>
+                            <div className="space-y-1.5 flex-1">
+                              <div className="h-4 bg-zinc-900 rounded w-1/3"></div>
+                              <div className="h-2 bg-zinc-900 rounded w-1/4"></div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* WaveSurfer Container Placeholder */}
+                        <div className="my-3 w-full bg-zinc-900/40 h-[76px] rounded-xl border border-zinc-900/60 flex items-center justify-center">
+                          <span className="text-[10px] text-zinc-500 font-bold uppercase tracking-widest">Decoding Audio Track...</span>
+                        </div>
+
+                        {/* Stem Controls Panel Skeleton */}
+                        <div className="flex items-center justify-between gap-4 mt-2 pt-3 border-t border-zinc-900">
+                          <div className="flex gap-2">
+                            <div className="w-16 h-8 bg-zinc-900 rounded-lg"></div>
+                            <div className="w-16 h-8 bg-zinc-900 rounded-lg"></div>
+                          </div>
+                          <div className="w-24 h-4 bg-zinc-900 rounded-lg flex-1 max-w-[150px]"></div>
+                          <div className="w-8 h-8 bg-zinc-900 rounded-xl"></div>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  const isPlayingNow = masterPlaying ? !isSilenced : stem.individualPlaying;
+                  const borderStyle = isPlayingNow || stem.solo
+                    ? { borderColor: conf.color, boxShadow: `0 0 15px ${conf.bg}` }
+                    : {};
+                  const isDimmed = isSilenced && !stem.solo;
+                  const dimClass = isDimmed ? 'opacity-40 brightness-50' : 'hover:border-zinc-750/80';
+
+                  return (
+                    <div
+                      key={stemName}
+                      className={`bg-zinc-950/60 backdrop-blur-xl border border-zinc-800/60 rounded-3xl p-5 shadow-lg relative flex flex-col justify-between overflow-hidden transition-all duration-300 animate-card-in ${dimClass}`}
+                      style={{
+                        animationDelay: `${index * 0.1}s`,
+                        ...borderStyle
+                      }}
+                    >
+                      {/* Left Accent indicator line */}
+                      <div
+                        className="absolute left-0 top-0 bottom-0 w-[4px]"
+                        style={{ backgroundColor: conf.color }}
+                      ></div>
+
+                      {/* Stem Header */}
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-2xl">{conf.icon}</span>
+                          <div>
+                            <span className="text-sm font-bold text-white block">{conf.label}</span>
+                            <span className="text-[10px] uppercase font-semibold text-zinc-500 tracking-wider block">Waveform Stem</span>
+                          </div>
+                        </div>
+
+                        {/* Equalizer animation when playing & unmuted */}
+                        {isPlayingNow && (
+                          <div className="flex items-end gap-[2px] h-4">
+                            {[...Array(4)].map((_, i) => (
+                              <div
+                                key={i}
+                                className="w-[3px] rounded-full eq-bar"
+                                style={{
+                                  backgroundColor: conf.color,
+                                  animationDelay: `${i * 0.15}s`,
+                                }}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Waveform Section */}
+                      <div className="flex items-center gap-4 my-3 w-full bg-zinc-950/80 rounded-xl p-3 border border-zinc-900/80">
+                        {/* Individual Play/Pause Button */}
+                        <button
+                          onClick={() => stem.individualPlaying ? stopIndividual(stemName) : playIndividual(stemName)}
+                          className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 transition-all duration-300 ${
+                            stem.individualPlaying
+                              ? 'text-white'
+                              : 'bg-zinc-900/60 hover:bg-zinc-850 text-zinc-400 hover:text-white border border-zinc-850'
+                          }`}
+                          style={stem.individualPlaying ? { backgroundColor: conf.color, boxShadow: `0 0 10px ${conf.bg}` } : {}}
+                          title={`Play ${conf.label} Solo`}
+                        >
+                          {stem.individualPlaying ? (
+                            <svg className="w-4.5 h-4.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                          ) : (
+                            <svg className="w-4.5 h-4.5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                          )}
+                        </button>
+                        
+                        {/* WaveSurfer Container */}
+                        <div
+                          id={wsContainerId}
+                          className="flex-1 min-w-0"
+                        ></div>
+                      </div>
+
+                      {/* Stem Controls Mixer Panel */}
+                      <div className="flex flex-wrap items-center justify-between gap-4 mt-2 pt-3 border-t border-zinc-900">
+                        {/* Solo & Mute Buttons */}
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => handleMuteToggle(stemName)}
+                            className={`text-[10px] font-extrabold uppercase tracking-wider px-3 py-1.5 rounded-lg border transition-all duration-200 ${
+                              stem.muted
+                                ? 'bg-red-500/20 text-red-400 border-red-500/30'
+                                : 'bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 border-zinc-800'
+                            }`}
+                          >
+                            🔇 Mute
+                          </button>
+                          <button
+                            onClick={() => handleSoloToggle(stemName)}
+                            className={`text-[10px] font-extrabold uppercase tracking-wider px-3 py-1.5 rounded-lg border transition-all duration-200 ${
+                              stem.solo
+                                ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                                : 'bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 border-zinc-800'
+                            }`}
+                          >
+                            ⭐ Solo
+                          </button>
+                        </div>
+
+                        {/* Volume Slider */}
+                        <div className="flex items-center gap-2 flex-1 max-w-[150px]">
+                          <span className="text-[10px] text-zinc-500 font-bold">VOL</span>
+                          <input
+                            type="range"
+                            min="0"
+                            max="1"
+                            step="0.05"
+                            value={stem.volume}
+                            onChange={(e) => handleVolumeChange(stemName, e.target.value)}
+                            className="w-full accent-indigo-500 bg-zinc-900 h-1 rounded-lg cursor-pointer appearance-none"
+                          />
+                          <span className="text-[10px] text-zinc-400 font-semibold w-8 text-right">
+                            {Math.round(stem.volume * 100)}%
+                          </span>
+                        </div>
+
+                        {/* Download WAV button */}
+                        <a
+                          href={stem.url}
+                          download={`${stemName}.wav`}
+                          className="bg-zinc-900/60 hover:bg-zinc-800 text-zinc-300 hover:text-white p-2 rounded-xl border border-zinc-800 transition-colors"
+                          title={`Download ${conf.label} WAV`}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                          </svg>
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Fixed Bottom Master Playback Bar */}
+              <div className="fixed bottom-0 left-0 right-0 z-40 bg-zinc-950/75 backdrop-blur-xl border-t border-zinc-850 p-4 shadow-[0_-10px_30px_rgba(0,0,0,0.5)]">
+                <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+                  {/* Left: Play/Pause and Time Info */}
+                  <div className="flex items-center gap-4 w-full md:w-auto shrink-0 justify-between md:justify-start">
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={togglePlayback}
+                        className={`w-12 h-12 rounded-xl flex items-center justify-center text-xl transition-all duration-300 ${
+                          masterPlaying
+                            ? 'bg-zinc-800 text-white hover:bg-zinc-700 border border-zinc-700/50'
+                            : 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-lg shadow-indigo-600/35 hover:shadow-indigo-500/50'
+                        }`}
+                        title="Spacebar to toggle play/pause"
+                      >
+                        {masterPlaying ? (
+                          <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                        ) : (
+                          <svg className="w-5 h-5 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        )}
+                      </button>
+                      <div>
+                        <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-widest block">Master Playback</span>
+                        <span className="text-xs font-semibold text-zinc-400 mt-0.5 block">
+                          <span className="text-white text-sm font-bold">{formatDuration(currentTime)}</span> / {formatDuration(totalDuration)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Center: Scrubbable Progress Bar */}
+                  <div className="flex-1 w-full flex items-center gap-3 px-2">
+                    <span className="text-xs text-zinc-500 font-medium select-none">{formatDuration(currentTime)}</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max={totalDuration || 100}
+                      step="0.1"
+                      value={currentTime}
+                      onChange={handleMasterScrub}
+                      className="flex-1 accent-indigo-500 bg-zinc-900 h-1.5 rounded-lg cursor-pointer appearance-none"
+                    />
+                    <span className="text-xs text-zinc-500 font-medium select-none">{formatDuration(totalDuration)}</span>
+                  </div>
+
+                  {/* Right: Master Volume & ZIP Download */}
+                  <div className="flex items-center gap-6 w-full md:w-auto shrink-0 justify-between md:justify-end">
+                    {/* Volume */}
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-zinc-500">
+                        {masterVolume === 0 ? (
+                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77zM4.3 8.3H3v7.4h1.3l5 5V3.3l-5 5z"/></svg>
+                        ) : masterVolume < 0.5 ? (
+                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M18.5 12c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z"/></svg>
+                        ) : (
+                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+                        )}
+                      </span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        value={masterVolume}
+                        onChange={handleMasterVolumeChange}
+                        className="w-24 accent-indigo-500 bg-zinc-900 h-1 rounded-lg cursor-pointer appearance-none"
+                      />
+                      <span className="text-[10px] text-zinc-400 font-bold w-8">
+                        {Math.round(masterVolume * 100)}%
+                      </span>
+                    </div>
+
+                    {/* ZIP Download */}
+                    <button
+                      onClick={handleDownloadAll}
+                      disabled={zipping}
+                      className={`flex items-center gap-2 text-xs font-bold uppercase tracking-wider px-4 py-2.5 rounded-xl border transition-all ${
+                        zipping
+                          ? 'bg-zinc-800 text-zinc-500 border-zinc-800 cursor-not-allowed'
+                          : 'bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-400 hover:to-violet-500 text-white border-transparent shadow-md shadow-indigo-600/10'
+                      }`}
+                    >
+                      {zipping ? 'Bundling...' : 'Download Stems (ZIP)'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </main>
+          )}
+        </div>
+      );
+    }
+
+    // Render application
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
